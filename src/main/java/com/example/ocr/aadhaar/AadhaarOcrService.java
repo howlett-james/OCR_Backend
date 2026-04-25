@@ -1,7 +1,7 @@
 package com.example.ocr.aadhaar;
 
 import com.example.ocr.aadhaar.model.AadhaarResponse;
-import com.example.ocr.aadhaar.model.AadhaarSidecarResponse;
+import com.example.ocr.aadhaar.model.AadhaarOcrMicroservicesResponse;
 import com.example.ocr.aadhaar.model.ExtractedFields;
 import com.example.ocr.common.MultipartInputStreamFileResource;
 import lombok.extern.slf4j.Slf4j;
@@ -23,8 +23,8 @@ public class AadhaarOcrService {
     private final RestTemplate restTemplate;
     private final VerhoeffValidator verhoeffValidator;
 
-    @Value("${ocr.sidecar.url}")
-    private String sidecarUrl;
+    @Value("${ocr.microservices.url}")
+    private String ocrMicroservicesUrl;
 
     public AadhaarOcrService(RestTemplate restTemplate, VerhoeffValidator verhoeffValidator) {
         this.restTemplate = restTemplate;
@@ -40,60 +40,60 @@ public class AadhaarOcrService {
         HttpEntity<MultiValueMap<String, Object>> requestEntity = new HttpEntity<>(body, headers);
 
         String url = side.equals("back")
-                ? sidecarUrl + "/ocr/aadhaar/back"
-                : sidecarUrl + "/ocr/aadhaar";
+                ? ocrMicroservicesUrl + "/ocr/aadhaar/back"
+                : ocrMicroservicesUrl + "/ocr/aadhaar";
 
-        AadhaarSidecarResponse sidecar;
+        AadhaarOcrMicroservicesResponse ocrResponse;
         try {
-            ResponseEntity<AadhaarSidecarResponse> response = restTemplate.postForEntity(
-                    url, requestEntity, AadhaarSidecarResponse.class);
+            ResponseEntity<AadhaarOcrMicroservicesResponse> response = restTemplate.postForEntity(
+                    url, requestEntity, AadhaarOcrMicroservicesResponse.class);
 
             if (!response.getStatusCode().is2xxSuccessful() || response.getBody() == null) {
-                log.warn("Sidecar returned empty response");
+                log.warn("OCR Microservices returned empty response");
                 return failedResponse(side, "OCR service returned empty response.");
             }
-            sidecar = response.getBody();
+            ocrResponse = response.getBody();
         } catch (RestClientException e) {
-            log.error("Python EasyOCR sidecar unreachable at {}: {}", sidecarUrl, e.getMessage());
-            return failedResponse(side, "OCR service is not running. Please start the Python sidecar.");
+            log.error("Python EasyOCR Microservices unreachable at {}: {}", ocrMicroservicesUrl, e.getMessage());
+            return failedResponse(side, "OCR service is not running. Please start the OCR Microservices.");
         } catch (Exception e) {
             log.error("Unexpected error during OCR processing", e);
             return failedResponse(side, "Unexpected error during OCR processing.");
         }
 
-        if (sidecar.getError() != null && !sidecar.getError().isBlank()) {
-            return failedResponse(side, sidecar.getError());
+        if (ocrResponse.getError() != null && !ocrResponse.getError().isBlank()) {
+            return failedResponse(side, ocrResponse.getError());
         }
 
         // Validate Aadhaar number
-        boolean valid = sidecar.getAadhaarNumber() != null
-                && !sidecar.getAadhaarNumber().isBlank()
-                && verhoeffValidator.validate(sidecar.getAadhaarNumber());
+        boolean valid = ocrResponse.getAadhaarNumber() != null
+                && !ocrResponse.getAadhaarNumber().isBlank()
+                && verhoeffValidator.validate(ocrResponse.getAadhaarNumber());
 
-        String confidence = sidecar.getConfidence() != null ? sidecar.getConfidence() : "low";
-        String status = sidecar.getStatus() != null ? sidecar.getStatus() : "review";
+        String confidence = ocrResponse.getConfidence() != null ? ocrResponse.getConfidence() : "low";
+        String status = ocrResponse.getStatus() != null ? ocrResponse.getStatus() : "review";
 
         // Override status if Verhoeff fails
-        if (sidecar.getAadhaarNumber() != null && !valid) {
+        if (ocrResponse.getAadhaarNumber() != null && !valid) {
             status = "review";
         }
 
         ExtractedFields fields = ExtractedFields.builder()
-                .name(sidecar.getName())
-                .fatherName(sidecar.getFatherName())
-                .dob(sidecar.getDob())
-                .number(sidecar.getAadhaarNumber())
-                .gender(sidecar.getGender())
-                .address(sidecar.getAddress())
+                .name(ocrResponse.getName())
+                .fatherName(ocrResponse.getFatherName())
+                .dob(ocrResponse.getDob())
+                .number(ocrResponse.getAadhaarNumber())
+                .gender(ocrResponse.getGender())
+                .address(ocrResponse.getAddress())
                 .build();
 
         return AadhaarResponse.builder()
                 .status(status)
-                .docType(sidecar.getDocType() != null ? sidecar.getDocType() : "aadhaar_" + side)
+                .docType(ocrResponse.getDocType() != null ? ocrResponse.getDocType() : "aadhaar_" + side)
                 .extractedFields(fields)
                 .confidence(confidence)
-                .maskedNumber(sidecar.getMaskedNumber())
-                .rawText(sidecar.getRawZones() != null ? sidecar.getRawZones().toString() : "")
+                .maskedNumber(ocrResponse.getMaskedNumber())
+                .rawText(ocrResponse.getRawZones() != null ? ocrResponse.getRawZones().toString() : "")
                 .build();
     }
 

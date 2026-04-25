@@ -6,7 +6,7 @@ import lombok.*;
 import java.util.Map;
 
 @Data @NoArgsConstructor @AllArgsConstructor
-public class SidecarResponse {
+public class OcrMicroservicesResponse {
 
     @JsonProperty("pan_number")
     private String panNumber;

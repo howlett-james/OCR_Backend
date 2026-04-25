@@ -3,7 +3,7 @@ package com.example.ocr.pan;
 import com.example.ocr.common.MultipartInputStreamFileResource;
 import com.example.ocr.pan.model.PanFields;
 import com.example.ocr.pan.model.PanResponse;
-import com.example.ocr.pan.model.SidecarResponse;
+import com.example.ocr.pan.model.OcrMicroservicesResponse;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.*;
@@ -24,8 +24,8 @@ public class PanOcrService {
     private final RestTemplate restTemplate;
     private final PanValidator panValidator;
 
-    @Value("${ocr.sidecar.url}")
-    private String sidecarUrl;
+    @Value("${ocr.microservices.url}")
+    private String ocrMicroservicesUrl;
 
     public PanOcrService(RestTemplate restTemplate, PanValidator panValidator) {
         this.restTemplate = restTemplate;
@@ -35,42 +35,42 @@ public class PanOcrService {
     public PanResponse processPan(MultipartFile file) throws IOException {
         HttpEntity<MultiValueMap<String, Object>> requestEntity = buildMultipartRequest(file);
 
-        SidecarResponse sidecar;
+        OcrMicroservicesResponse ocrResponse;
         try {
-            ResponseEntity<SidecarResponse> response = restTemplate.postForEntity(
-                    sidecarUrl + "/ocr/pan", requestEntity, SidecarResponse.class);
+            ResponseEntity<OcrMicroservicesResponse> response = restTemplate.postForEntity(
+                    ocrMicroservicesUrl + "/ocr/pan", requestEntity, OcrMicroservicesResponse.class);
 
             if (!response.getStatusCode().is2xxSuccessful() || response.getBody() == null) {
-                log.warn("Sidecar returned empty response");
+                log.warn("OCR Microservices returned empty response");
                 return failedResponse("OCR service returned empty response.");
             }
-            sidecar = response.getBody();
+            ocrResponse = response.getBody();
 
         } catch (RestClientException e) {
-            log.error("Python EasyOCR sidecar unreachable at {}: {}", sidecarUrl, e.getMessage());
-            return failedResponse("OCR service is not running. Please start the Python sidecar.");
+            log.error("Python EasyOCR Microservices unreachable at {}: {}", ocrMicroservicesUrl, e.getMessage());
+            return failedResponse("OCR service is not running. Please start the OCR Microservices.");
         } catch (Exception e) {
             log.error("Unexpected error during OCR processing", e);
             return failedResponse("Unexpected error during OCR processing.");
         }
 
-        if (sidecar.getError() != null && !sidecar.getError().isBlank()) {
-            log.warn("Sidecar returned error: {}", sidecar.getError());
-            return failedResponse(sidecar.getError());
+        if (ocrResponse.getError() != null && !ocrResponse.getError().isBlank()) {
+            log.warn("OCR Microservices returned error: {}", ocrResponse.getError());
+            return failedResponse(ocrResponse.getError());
         }
 
-        boolean valid = sidecar.getPanNumber() != null
-                && !sidecar.getPanNumber().isBlank()
-                && panValidator.validate(sidecar.getPanNumber());
+        boolean valid = ocrResponse.getPanNumber() != null
+                && !ocrResponse.getPanNumber().isBlank()
+                && panValidator.validate(ocrResponse.getPanNumber());
 
-        String confidence = sidecar.getConfidence() != null ? sidecar.getConfidence() : "low";
-        String status = determineStatus(valid, confidence, sidecar);
+        String confidence = ocrResponse.getConfidence() != null ? ocrResponse.getConfidence() : "low";
+        String status = determineStatus(valid, confidence, ocrResponse);
 
         PanFields fields = PanFields.builder()
-                .panNumber(sidecar.getPanNumber())
-                .name(sidecar.getName())
-                .fatherName(sidecar.getFatherName())
-                .dob(sidecar.getDob())
+                .panNumber(ocrResponse.getPanNumber())
+                .name(ocrResponse.getName())
+                .fatherName(ocrResponse.getFatherName())
+                .dob(ocrResponse.getDob())
                 .build();
 
         return PanResponse.builder()
@@ -78,7 +78,7 @@ public class PanOcrService {
                 .docType("pan")
                 .extractedFields(fields)
                 .confidence(confidence)
-                .rawText(sidecar.getRawZones() != null ? sidecar.getRawZones().toString() : "")
+                .rawText(ocrResponse.getRawZones() != null ? ocrResponse.getRawZones().toString() : "")
                 .build();
     }
 
@@ -87,7 +87,7 @@ public class PanOcrService {
         HttpEntity<MultiValueMap<String, Object>> requestEntity = buildMultipartRequest(file);
 
         ResponseEntity<Map> response = restTemplate.postForEntity(
-                sidecarUrl + "/ocr/pan/zones", requestEntity, Map.class);
+                ocrMicroservicesUrl + "/ocr/pan/zones", requestEntity, Map.class);
 
         return response.getBody();
     }
@@ -103,10 +103,10 @@ public class PanOcrService {
         return new HttpEntity<>(body, headers);
     }
 
-    private String determineStatus(boolean valid, String confidence, SidecarResponse sidecar) {
-        boolean allEmpty = (sidecar.getPanNumber() == null || sidecar.getPanNumber().isBlank())
-                && (sidecar.getName() == null || sidecar.getName().isBlank())
-                && (sidecar.getDob() == null || sidecar.getDob().isBlank());
+    private String determineStatus(boolean valid, String confidence, OcrMicroservicesResponse ocrResponse) {
+        boolean allEmpty = (ocrResponse.getPanNumber() == null || ocrResponse.getPanNumber().isBlank())
+                && (ocrResponse.getName() == null || ocrResponse.getName().isBlank())
+                && (ocrResponse.getDob() == null || ocrResponse.getDob().isBlank());
 
         if (allEmpty) return "failed";
         if (valid && ("high".equals(confidence) || "medium".equals(confidence))) return "success";

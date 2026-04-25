@@ -1,13 +1,23 @@
 # OCR Sample Project — Aadhaar & PAN Card OCR
 
-Java 17 + Spring Boot 3.x API gateway that extracts text from Aadhaar and PAN card images by delegating to a Python EasyOCR sidecar, with rate limiting and audit logging to MS SQL Server.
+Java 17 + Spring Boot 3.x API gateway that extracts text from Aadhaar and PAN card images by delegating to a Python EasyOCR Microservices, with rate limiting and audit logging to MS SQL Server.
 
 ## Prerequisites
 
 - **Java 17+**
-- **Python EasyOCR sidecar** running at `http://localhost:5000`
-- **MS SQL Server** at `172.23.100.10\sql2019` with database `ocr_gateway`
+- **Python EasyOCR Microservices** running at `http://localhost:5000`
+- **MS SQL Server** with database `ocr_gateway` (run `V1__create_audit_log.sql` to set up)
 - **Gradle** (wrapper included)
+
+## Database Setup
+
+Run the migration script against your MS SQL Server to create the database and table:
+
+```bash
+sqlcmd -S <your-server> -i src/main/resources/db/migration/V1__create_audit_log.sql
+```
+
+Then update `src/main/resources/application.properties` with your server address and credentials.
 
 ## Run
 
@@ -23,7 +33,7 @@ Server starts on `http://localhost:8080`.
 Request → RateLimitFilter (10 req/min per IP)
         → GatewayFilter (AOP: request logging + file validation)
         → AuditAspect (AOP: audit log to MS SQL)
-        → Controller → OCR Service → Python EasyOCR Sidecar → Response
+        → Controller → OCR Service → Python EasyOCR Microservices → Response
 ```
 
 ## API Endpoints
@@ -123,23 +133,23 @@ src/main/java/com/example/ocr/
 │   └── RestTemplateConfig.java
 ├── aadhaar/
 │   ├── AadhaarController.java
-│   ├── AadhaarOcrService.java       (delegates to Python sidecar)
+│   ├── AadhaarOcrService.java       (delegates to OCR Microservices)
 │   ├── VerhoeffValidator.java
 │   └── model/
 │       ├── AadhaarResponse.java
-│       ├── AadhaarSidecarResponse.java
+│       ├── AadhaarOcrMicroservicesResponse.java
 │       └── ExtractedFields.java
 └── pan/
     ├── PanController.java
-    ├── PanOcrService.java           (delegates to Python sidecar)
+    ├── PanOcrService.java           (delegates to OCR Microservices)
     ├── PanValidator.java
     └── model/
         ├── PanFields.java
         ├── PanResponse.java
-        └── SidecarResponse.java
+        └── OcrMicroservicesResponse.java
 ```
 
 ## Database
 
-Audit logs are written to `audit_log` table in MS SQL Server (`172.23.100.10\sql2019`, database `ocr_gateway`).
-Table is auto-created by Hibernate on startup.
+Audit logs are written to `audit_log` table in MS SQL Server (database `ocr_gateway`).
+Table is auto-created by Hibernate on startup, or you can run the migration script manually.

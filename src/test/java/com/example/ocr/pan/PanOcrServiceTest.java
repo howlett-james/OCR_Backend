@@ -1,7 +1,7 @@
 package com.example.ocr.pan;
 
 import com.example.ocr.pan.model.PanResponse;
-import com.example.ocr.pan.model.SidecarResponse;
+import com.example.ocr.pan.model.OcrMicroservicesResponse;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
@@ -31,22 +31,22 @@ class PanOcrServiceTest {
 
     @Test
     void testProcessPan_success() throws Exception {
-        ReflectionTestUtils.setField(panOcrService, "sidecarUrl", "http://localhost:5000");
+        ReflectionTestUtils.setField(panOcrService, "ocrMicroservicesUrl", "http://localhost:5000");
 
         MultipartFile mockFile = mock(MultipartFile.class);
         when(mockFile.getInputStream()).thenReturn(new ByteArrayInputStream(new byte[0]));
         when(mockFile.getOriginalFilename()).thenReturn("pan.jpg");
 
-        SidecarResponse sidecar = new SidecarResponse();
-        sidecar.setPanNumber("ABCDE1234F");
-        sidecar.setName("RAJESH KUMAR");
-        sidecar.setFatherName("SURESH KUMAR");
-        sidecar.setDob("15/08/1990");
-        sidecar.setConfidence("high");
-        sidecar.setRawZones(Map.of("zone1", "text"));
+        OcrMicroservicesResponse ocrResponse = new OcrMicroservicesResponse();
+        ocrResponse.setPanNumber("ABCDE1234F");
+        ocrResponse.setName("RAJESH KUMAR");
+        ocrResponse.setFatherName("SURESH KUMAR");
+        ocrResponse.setDob("15/08/1990");
+        ocrResponse.setConfidence("high");
+        ocrResponse.setRawZones(Map.of("zone1", "text"));
 
-        when(restTemplate.postForEntity(anyString(), any(HttpEntity.class), eq(SidecarResponse.class)))
-                .thenReturn(new ResponseEntity<>(sidecar, HttpStatus.OK));
+        when(restTemplate.postForEntity(anyString(), any(HttpEntity.class), eq(OcrMicroservicesResponse.class)))
+                .thenReturn(new ResponseEntity<>(ocrResponse, HttpStatus.OK));
         when(panValidator.validate("ABCDE1234F")).thenReturn(true);
 
         PanResponse response = panOcrService.processPan(mockFile);
@@ -58,14 +58,14 @@ class PanOcrServiceTest {
     }
 
     @Test
-    void testProcessPan_sidecarUnreachable() throws Exception {
-        ReflectionTestUtils.setField(panOcrService, "sidecarUrl", "http://localhost:5000");
+    void testProcessPan_microservicesUnreachable() throws Exception {
+        ReflectionTestUtils.setField(panOcrService, "ocrMicroservicesUrl", "http://localhost:5000");
 
         MultipartFile mockFile = mock(MultipartFile.class);
         when(mockFile.getInputStream()).thenReturn(new ByteArrayInputStream(new byte[0]));
         when(mockFile.getOriginalFilename()).thenReturn("pan.jpg");
 
-        when(restTemplate.postForEntity(anyString(), any(HttpEntity.class), eq(SidecarResponse.class)))
+        when(restTemplate.postForEntity(anyString(), any(HttpEntity.class), eq(OcrMicroservicesResponse.class)))
                 .thenThrow(new RestClientException("Connection refused"));
 
         PanResponse response = panOcrService.processPan(mockFile);
@@ -74,18 +74,18 @@ class PanOcrServiceTest {
     }
 
     @Test
-    void testProcessPan_sidecarReturnsError() throws Exception {
-        ReflectionTestUtils.setField(panOcrService, "sidecarUrl", "http://localhost:5000");
+    void testProcessPan_microservicesReturnsError() throws Exception {
+        ReflectionTestUtils.setField(panOcrService, "ocrMicroservicesUrl", "http://localhost:5000");
 
         MultipartFile mockFile = mock(MultipartFile.class);
         when(mockFile.getInputStream()).thenReturn(new ByteArrayInputStream(new byte[0]));
         when(mockFile.getOriginalFilename()).thenReturn("pan.jpg");
 
-        SidecarResponse sidecar = new SidecarResponse();
-        sidecar.setError("Could not process image");
+        OcrMicroservicesResponse ocrResponse = new OcrMicroservicesResponse();
+        ocrResponse.setError("Could not process image");
 
-        when(restTemplate.postForEntity(anyString(), any(HttpEntity.class), eq(SidecarResponse.class)))
-                .thenReturn(new ResponseEntity<>(sidecar, HttpStatus.OK));
+        when(restTemplate.postForEntity(anyString(), any(HttpEntity.class), eq(OcrMicroservicesResponse.class)))
+                .thenReturn(new ResponseEntity<>(ocrResponse, HttpStatus.OK));
 
         PanResponse response = panOcrService.processPan(mockFile);
 

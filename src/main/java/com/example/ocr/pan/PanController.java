@@ -44,7 +44,7 @@ public class PanController {
             return ResponseEntity.ok(zones);
         } catch (Exception e) {
             return ResponseEntity.internalServerError()
-                    .body(Map.of("error", "Could not reach OCR sidecar."));
+                    .body(Map.of("error", "Could not reach OCR Microservices."));
         }
     }
 }

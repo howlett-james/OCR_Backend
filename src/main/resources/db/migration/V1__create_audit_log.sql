@@ -1,15 +1,20 @@
 -- ============================================================
 -- Migration: V1__create_audit_log.sql
--- Database:  ocr_gateway on 172.23.100.10\sql2019
 -- Run this ONCE against your MS SQL Server before starting app
 -- ============================================================
 
--- Drop old table if it exists (from previous gateway project)
-IF OBJECT_ID('dbo.audit_log', 'U') IS NOT NULL
-    DROP TABLE dbo.audit_log;
+-- 1. Create database if it doesn't exist
+IF DB_ID('ocr_gateway') IS NULL
+    CREATE DATABASE ocr_gateway;
 GO
 
--- Create fresh audit_log table
+USE ocr_gateway;
+GO
+
+-- 2. Create audit_log table if it doesn't exist
+IF OBJECT_ID('dbo.audit_log', 'U') IS NULL
+BEGIN
+
 CREATE TABLE dbo.audit_log (
     id                 BIGINT IDENTITY(1,1) PRIMARY KEY,
     request_timestamp  DATETIME2      NOT NULL,
@@ -21,10 +26,10 @@ CREATE TABLE dbo.audit_log (
     file_name          NVARCHAR(255)  NULL,
     file_size_bytes    BIGINT         NULL
 );
-GO
 
--- Index for querying by doc_type and status
-CREATE INDEX IX_audit_log_doc_type ON dbo.audit_log (doc_type);
-CREATE INDEX IX_audit_log_status   ON dbo.audit_log (status);
+CREATE INDEX IX_audit_log_doc_type  ON dbo.audit_log (doc_type);
+CREATE INDEX IX_audit_log_status    ON dbo.audit_log (status);
 CREATE INDEX IX_audit_log_timestamp ON dbo.audit_log (request_timestamp DESC);
+
+END
 GO

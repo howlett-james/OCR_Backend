@@ -6,7 +6,7 @@ import lombok.*;
 import java.util.Map;
 
 @Data @NoArgsConstructor @AllArgsConstructor
-public class AadhaarSidecarResponse {
+public class AadhaarOcrMicroservicesResponse {
 
     @JsonProperty("status")
     private String status;
